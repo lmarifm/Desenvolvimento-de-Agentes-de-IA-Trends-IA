@@ -1,8 +1,21 @@
+import logging
 import os  # ferramenta do sistema para ler senhas do computador
 import sys  # encerra o programa com segurança
+import time
 from google import genai  # biblioteca do gemini
 from dotenv import load_dotenv  # lê o .env.
 from google.genai import errors, types  # errors captura falhas específicas da API; types configura opções como timeout
+
+logger = logging.getLogger("gerador_flashcards")
+def configurar_logs():
+    """Configura registros simples em arquivo sem expor dados sensíveis."""
+    logging.basicConfig(
+        filename="execucao.log",
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        encoding="utf-8",
+    )
 
 # CARREGAMENTO DA CONFIGURAÇÃO
 def carregar_configuracao():  # isola toda a leitura e validação do .env em uma função própria
@@ -14,12 +27,14 @@ def carregar_configuracao():  # isola toda a leitura e validação do .env em um
     # validação da chave de api antes de tentar conectar
     if not minha_chave or not minha_chave.strip():  
         # adicionado .strip() para barrar chave só com espaços
+        logger.error("Falha de configuração: GEMINI_API_KEY ausente.")
         print("Erro de configuração: Chave GEMINI_API_KEY não encontrada no arquivo .env.")
         sys.exit(1)  # encerra o script imediatamente e envia codigo ao sistema falando que houve erro
 
     # lê o modelo do .env (se não existir, usa gemini-3.5-flash-lite como padrão)
     modelo = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
     if not modelo:  # garante que o nome do modelo não fique vazio
+        logger.error("Falha de configuração: GEMINI_MODEL vazio.")
         print("Erro de configuração: O nome do modelo (GEMINI_MODEL) está vazio ou inválido.")
         sys.exit(1)
 
@@ -31,14 +46,44 @@ def carregar_configuracao():  # isola toda a leitura e validação do .env em um
         if timeout_segundos <= 0:
             raise ValueError
     except ValueError:  #trata configuração inválida caso alguém coloque texto no lugar de número
+        logger.error("Falha de configuração: GEMINI_TIMEOUT inválido.")
         print("Erro de configuração: GEMINI_TIMEOUT deve ser um número inteiro maior que zero.")
         sys.exit(1)
+    temperatura_texto = os.getenv("GEMINI_TEMPERATURE", "0.7").strip()
+    try:
+        temperatura = float(temperatura_texto)
+        if not (0.0 <= temperatura <= 2.0):
+            raise ValueError
+    except ValueError:
+        logger.error("Falha de configuração: GEMINI_TEMPERATURE inválido.")
+        print("Erro de configuração: GEMINI_TEMPERATURE deve ser um número entre 0.0 e 2.0.")
+        sys.exit(1)
+
+    max_tokens_texto = os.getenv("GEMINI_MAX_TOKENS", "500").strip()
+    try:
+        max_tokens = int(max_tokens_texto)
+        if max_tokens <= 0:
+            raise ValueError
+    except ValueError:
+        logger.error("Falha de configuração: GEMINI_MAX_TOKENS inválido.")
+        print("Erro de configuração: GEMINI_MAX_TOKENS deve ser um número inteiro maior que zero.")
+        sys.exit(1)
+
+    logger.info(
+        "Configuração carregada | modelo=%s | timeout=%ss | temperature=%s | max_tokens=%s",
+        modelo,
+        timeout_segundos,
+        temperatura,
+        max_tokens,
+    )
 
     # devolve todas as configurações organizadas em um dicionário
     return {
         "api_key": minha_chave.strip(),
         "modelo": modelo,
         "timeout": timeout_segundos,
+        "temperature": temperatura,
+        "max_tokens": max_tokens,
     }
 
 # CAPTURA DA ENTRADA
@@ -51,13 +96,16 @@ def capturar_entrada():  # isola a interação com o usuário em uma função pr
         # verifica se o usuário digitou sair
         if texto_usuario.strip().lower() == "sair":
             return None  # devolve none para avisar a função main que é hora de encerrar
-
+        
         # valida entrada do usuario
         if not texto_usuario.strip():  # strip remove os espaços em branco, se n sobrar nada, nao envia pra ia
+            logger.warning("Entrada vazia ignorada.")
             print("Erro: O texto não pode estar vazio. Tente novamente.\n")
             continue  # volta para o início do loop e pede o texto de novo
+        texto_limpo = texto_usuario.strip()
+        logger.info("Entrada recebida | tamanho=%d caracteres", len(texto_limpo))
+        return texto_limpo
 
-        return texto_usuario.strip()  # devolve o texto limpo para a próxima etapa
 
 # PREPARAÇÃO DA SOLICITAÇÃO
 def preparar_solicitacao(texto_usuario):  
@@ -79,19 +127,33 @@ Texto do slide:
     return prompt  # devolve o prompt pronto para ser enviado ao modelo
 
 # CHAMADA AO MODELO
-def chamar_modelo(client, modelo, prompt):  
+def chamar_modelo(client, modelo, prompt, temperatura=0.7, max_tokens=500):  
+    inicio = time.perf_counter()
     #isola a comunicação com a API e o tratamento de erros
-    try:  # protege a chamada à API para o programa não travar em caso de erro
-        # usa generate_content (em vez de stream) para podermos validar a resposta inteira antes de exibir
+    try:  
+        config_geracao = types.GenerateContentConfig(
+            temperature=temperatura,
+            max_output_tokens=max_tokens,
+        )
         resposta = client.models.generate_content(
             model=modelo,
-            contents=prompt
+            contents=prompt,
+            config=config_geracao,
+        )
+
+        duracao = time.perf_counter() - inicio
+        tamanho_resposta = len(resposta.text) if resposta.text else 0
+        logger.info(
+            "Chamada concluída | modelo=%s | duracao=%.2fs | resposta=%d caracteres",
+            modelo,
+            duracao,
+            tamanho_resposta,
         )
         return resposta.text  # devolve o texto bruto retornado pela ia
 
     except errors.APIError as erro:  # captura erros específicos devolvidos pelo servidor do Google
         codigo = getattr(erro, "code", None)  # extrai o código HTTP do erro 
-
+        logger.error("Erro na API do Gemini | codigo=%s", codigo)
         if codigo in (400, 401, 403):  # trata credencial inválida ou sem permissão
             raise RuntimeError(
                 "Credencial inválida ou sem permissão. Verifique sua GEMINI_API_KEY no arquivo .env."
@@ -117,10 +179,12 @@ def chamar_modelo(client, modelo, prompt):
         mensagem = str(erro).lower()  # transforma o erro em minúsculas para identificar o tipo de falha
 
         if "timeout" in mensagem or "timed out" in mensagem:  #trata erro de tempo esgotado 
+            logger.error("Falha de comunicação: timeout excedido.")
             raise RuntimeError(
                 "A requisição excedeu o tempo limite (timeout). Verifique sua conexão ou tente novamente."
             ) from erro
         else:  # trata falha de comunicação (ex: sem internet ou DNS)
+            logger.error("Falha de comunicação com o servidor (erro de rede).")
             raise RuntimeError(
                 "Falha de comunicação com o servidor. Verifique sua conexão com a internet."
             ) from erro
@@ -132,12 +196,14 @@ def tratar_resposta(resposta_bruta):
     # função dedicada para validar se a IA respondeu corretamente
     # verifica se a resposta veio nula ou só com espaços em branco
     if not resposta_bruta or not resposta_bruta.strip():
+        logger.warning("Resposta vazia recebida do modelo.")
         raise ValueError("O modelo retornou uma resposta vazia. Tente enviar o texto novamente.")
 
     texto_limpo = resposta_bruta.strip()  #remove espaços e quebras de linha sobrando nas pontas
 
     # valida se a ia seguiu o formato obrigatório contendo pergunta e resposta
     if "Pergunta:" not in texto_limpo or "Resposta:" not in texto_limpo:
+        logger.warning("Resposta fora do padrão Pergunta/Resposta.")
         raise ValueError(
             "A resposta recebida veio em um formato inesperado (fora do padrão Pergunta/Resposta)."
         )
@@ -150,10 +216,11 @@ def apresentar_resultado(conteudo):  # isola a exibição final no terminal
     print(conteudo)  #imprime o texto já validado pela função tratar_resposta
     print("\n" + "-" * 30 + "\n")  #pula uma linha e separa do próximo texto
 
-
-
 # PRINCIPAL
 def main():  # função principal que conecta as 6 etapas em ordem
+    configurar_logs()  
+    logger.info("Aplicação iniciada.") 
+    
     config = carregar_configuracao()  # chama a etapa 1 e guarda o dicionário de configurações
 
     # cria o mensageiro usando a senha, agora com o timeout em milis configurado
@@ -169,13 +236,14 @@ def main():  # função principal que conecta as 6 etapas em ordem
     while True:  #-loop contínuo para gerar vários flashcards sem reiniciar o programa
         texto_usuario = capturar_entrada()  
 
-        if texto_usuario is None:  
+        if texto_usuario is None: 
+            logger.info("Aplicação encerrada pelo usuário.") 
             print("Encerrando o gerador. Bons estudos!")  
             break  
         prompt = preparar_solicitacao(texto_usuario)  
         print("\nProcessando...")  
         try: 
-            resposta_bruta = chamar_modelo(client, config["modelo"], prompt)  
+            resposta_bruta = chamar_modelo(client, config["modelo"], prompt, temperatura=config["temperature"],max_tokens=config["max_tokens"], )  
             conteudo_tratado = tratar_resposta(resposta_bruta)  
             apresentar_resultado(conteudo_tratado)  
         except (RuntimeError, ValueError) as erro:  
