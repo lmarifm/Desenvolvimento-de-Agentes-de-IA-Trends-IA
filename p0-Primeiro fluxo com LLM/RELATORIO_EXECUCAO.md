@@ -1,47 +1,64 @@
-```markdown
 # Relatório de Execução — P0 (Gerador de Flashcards)
 
-## 2. Decisões Principais
+## 1. Decisões Principais
 
 | Decisão Tomada | Alternativa Considerada | Justificativa |
-|:---|:---|:---|
-| **SDK `google-genai` + `gemini-3.5-flash-lite` com *streaming*** | `gemini-3.8-flash` sem *streaming* ou `google-generativeai` | A biblioteca antiga está descontinuada e o `3.8-flash` apresentou alta latência e erro `503`. A versão `-lite` com *streaming* tornou as respostas quase instantâneas. |
+| :--- | :--- | :--- |
+| **SDK `google-genai` + `gemini-3.5-flash-lite`** | `gemini-3.8-flash` ou `google-generativeai` | A biblioteca antiga está descontinuada e o `3.8-flash` apresentou alta latência e erro `503`. A versão `-lite` tornou as respostas rápidas e estáveis. |
+| **Modularização em 6 funções + `main()`** | Manter todo o código em um único bloco sequencial | Separa responsabilidades (`carregar_configuracao`, `capturar_entrada`, `preparar_solicitacao`, `chamar_modelo`, `tratar_resposta`, `apresentar_resultado`), facilitando manutenção e testes isolados. |
+| **Troca de *streaming* para `generate_content` com validação** | Imprimir cada pedaço direto no terminal | Permite validar se a resposta veio vazia ou fora do padrão `Pergunta:`/`Resposta:` antes de exibi-la ao usuário. |
 | **Validação de entrada com `.strip()`** | Enviar qualquer texto diretamente para a API | Evita o consumo desnecessário de tokens e requisições inúteis quando o usuário envia um texto vazio ou contendo apenas espaços. |
-| **Tratamento de erros com `try/except`** | Deixar o *traceback* padrão do Python | Exibe mensagens amigáveis em caso de falha na conexão, chave inválida ou erro da API, sem interromper inesperadamente o programa. |
-| **Loop contínuo com `while True` e comando `'sair'`** | Encerrar o script após cada geração | Melhora a usabilidade no terminal, deixando o gerador pronto para receber novos textos em sequência sem precisar executar `python3 gerador.py` novamente. |
+| **Tratamento diferenciado de erros + `HttpOptions(timeout)`** | Um único `except Exception` genérico | Traduz falhas de autenticação (`400/401/403`), indisponibilidade (`503`), rede e *timeout* em mensagens claras, sem expor *traceback* técnico. |
+| **Loop contínuo com `while True` e comando `'sair'`** | Encerrar o script após cada geração | Melhora a usabilidade no terminal, deixando o gerador pronto para receber novos textos em sequência sem precisar reiniciar o script. |
+| **Inclusão de `testes_simulados.py` com `unittest.mock`** | Testar apenas cenários manuais na API real | Permite validar de forma determinística cenários difíceis de forçar manualmente (*timeout*, erro `503`, resposta vazia e formato inesperado). |
 
-## 3. Testes e Resultados
+---
 
-| Teste | Entrada / Situação | Resultado Esperado | Status |
-|:---|:---|:---|:---:|
-| **Entrada vazia** | Pressionar `Enter` sem texto | Exibir erro de texto vazio e solicitar uma nova entrada, sem chamar a API. | ✅ Passou |
-| **Falha de credencial** | `.env` sem `GEMINI_API_KEY` | Exibir aviso de chave não encontrada e encerrar com segurança. | ✅ Passou |
-| **Falha de conexão** | Execução com Wi-Fi desligado | Capturar a exceção no `try/except` e exibir uma mensagem amigável. | ✅ Passou |
-| **Instabilidade da API** | Pico de demanda (`503 UNAVAILABLE`) | Capturar a exceção da API e orientar o usuário sem travar o loop. | ✅ Passou |
-| **Texto longo (limite do prompt)** | Envio de texto extenso de slide | Respeitar a regra rígida do prompt (sem gerar 4 flashcards ou mais) | ✅ Passou |
-| **Execução contínua** | Enviar um texto, receber os flashcards, enviar outro e digitar `sair` | Manter o programa pronto para novas entradas e encerrar apenas ao digitar `sair` | ✅ Passou |
+## 2. Testes e Resultados (Reais vs. Simulados)
 
-## 4. Falhas e Limitações
+| Teste | Tipo | Entrada / Situação | Resultado Esperado | Status |
+| :--- | :---: | :--- | :--- | :---: |
+| **Geração com sucesso** | Real | Parágrafo técnico de slide | Retornar exatamente 3 flashcards no padrão | ✅ Passou |
+| **Texto longo (limite do prompt)** | Real | Envio de texto extenso de slide | Respeitar a regra rígida do prompt (sem gerar 4 ou mais) | ✅ Passou |
+| **Execução contínua** | Real | Enviar textos em sequência e digitar `sair` | Manter o loop ativo e encerrar apenas ao digitar `sair` | ✅ Passou |
+| **Entrada vazia** | Real | Pressionar `Enter` sem texto | Exibir aviso e pedir nova entrada sem chamar a API | ✅ Passou |
+| **Credencial ausente** | Real | `GEMINI_API_KEY` comentada no `.env` | Avisar erro de configuração e encerrar com segurança | ✅ Passou |
+| **Configuração inválida** | Real | `GEMINI_TIMEOUT=abc` no `.env` | Avisar que o timeout deve ser inteiro > 0 e encerrar | ✅ Passou |
+| **Credencial inválida** | Real | Chave falsa no `.env` | Mensagem amigável de credencial inválida | ✅ Passou |
+| **Falha de comunicação** | Real | Execução com Wi-Fi desligado | Mensagem amigável de falta de conexão | ✅ Passou |
+| **Timeout** | Simulado | `TimeoutError` via `MagicMock` | Mensagem amigável de tempo excedido | ✅ Passou |
+| **Indisponibilidade (`503`)** | Simulado | `APIError(503)` via `MagicMock` | Mensagem amigável de serviço indisponível | ✅ Passou |
+| **Resposta vazia / fora do padrão** | Simulado | Strings inválidas em `tratar_resposta()` | Lançar `ValueError` com aviso claro | ✅ Passou |
+
+---
+
+## 3. Falhas e Limitações
 
 - **O que aconteceu:**
-  1. Durante os testes com o modelo `gemini-3.8-flash`, a API apresentou latência acima de 30 segundos e retornou erro `503 UNAVAILABLE` por pico de demanda.
+  1. Durante os testes iniciais com o modelo `gemini-3.8-flash`, a API apresentou latência acima de 30 segundos e retornou erro `503 UNAVAILABLE` por pico de demanda.
   2. Ao enviar textos longos, o modelo ignorava o limite inicial ("até 3 flashcards") e chegava a gerar mais de 6 perguntas.
   3. Na primeira versão, o programa encerrava após uma única resposta, exigindo rodar `python3 gerador.py` novamente para cada novo texto.
 - **Como foi identificado:** Durante testes práticos no terminal com textos reais e extensos de slides.
 - **Como foi tratado:**
-  1. Migrei para o modelo `gemini-3.5-flash-lite` com retorno em *streaming* (`generate_content_stream`).
-  2. Reforcei o prompt com uma regra explícita e restritiva (*"Crie EXATAMENTE 3 flashcards. NUNCA gere mais de 3, mesmo que o texto seja muito longo"*).
-  3. Implementei um laço `while True` com saída controlada pelo comando `'sair'`, deixando o gerador pronto para receber novas entradas continuamente.
-- **Por que permanece:** A dependência de conexão com a internet e eventuais instabilidades externas da API permanecem por ser uma solução em nuvem, mas agora são tratadas com `try/except` sem interromper o loop.
+  1. Migrei para o modelo `gemini-3.5-flash-lite` e configurei *timeout* explícito com tratamento diferenciado de exceções.
+  2. Reforcei o prompt com uma regra explícita e restritiva (*"Crie EXATAMENTE 3 flashcards. NUNCA gere mais de 3, mesmo que o texto seja muito longo"*) e adicionei validação em `tratar_resposta()`.
+  3. Implementei um laço `while True` com saída controlada pelo comando `'sair'`.
+- **Por que permanece:** A dependência de conexão com a internet e eventuais instabilidades externas da API permanecem por ser uma solução em nuvem, mas agora são reconhecidas e tratadas com mensagens amigáveis sem interromper o loop.
 
-## 5. Uso de IA no Desenvolvimento
+---
+
+## 4. Uso de IA no Desenvolvimento
+
 - **Ferramenta utilizada:** Gemini.
-- **Tarefa delegada:** Apoio na depuração de erro de biblioteca descontinuada, estruturação do tratamento de exceções (`try/except`) e organização da documentação (`README.md` e relatório).
-- **Resultado aproveitado:** Migração para `google-genai`, adição de validações de entrada/chave e estrutura dos arquivos Markdown.
+- **Tarefa delegada:** Apoio na depuração de biblioteca descontinuada, estruturação do tratamento de exceções e organização da documentação (`README.md` e relatório).
+- **Resultado aproveitado:** Migração para `google-genai`, arquitetura modular, validações de entrada/configuração/resposta e estrutura dos arquivos Markdown.
 - **Correções ou alterações realizadas:** Adaptação dos comandos e caminhos de diretórios para o ambiente local (Linux/VS Code) e ajuste da estrutura de README raiz vs. pasta do P0.
-- **Forma de verificação:** Execução manual no terminal testando cenários de sucesso e falha e conferência do `git status` antes do envio.
+- **Forma de verificação:** Execução manual no terminal testando cenários reais de sucesso e falha, execução de `testes_simulados.py` e conferência do `git status` antes do envio.
 
-## 6. Reflexão Final
-- **Principal aprendizado:** Como integrar um LLM de forma segura em Python, separando credenciais, isolando dependências e tratando falhas externas.
-- **Competência mais desenvolvida:** Depuração de ambiente Linux/Python (uso de `venv`, caminhos de diretório e leitura de mensagens de erro no terminal).
+---
+
+## 5. Reflexão Final
+
+- **Principal aprendizado:** Como integrar um LLM de forma segura e modular em Python, separando responsabilidades, isolando credenciais e tratando falhas externas de forma amigável.
+- **Competência mais desenvolvida:** Depuração de ambiente Linux/Python (uso de `venv`, caminhos de diretório, leitura de mensagens de erro) e fluxo profissional com Git (branches, PRs e tags).
 - **Aspecto a aprimorar:** Maior autonomia na escrita inicial de validações e testes automatizados.

@@ -44,33 +44,81 @@ A aplicação em Python recebe um texto de aula via terminal, valida se a entrad
    pip install -r requirements.txt
    ```
 
-## Configuração do LLM e Testes
-- **Provedor:** Google AI Studio
-- **Modelo:** `gemini-3.8-flash` (via SDK oficial `google-genai`)
-- Copie o arquivo `.env.example` para `.env` na raiz da pasta do projeto e insira sua chave de API:
-  ```env
-  GEMINI_API_KEY=sua_chave_aqui
-  ```
-- **Tipo de testes:** Os testes de sucesso e de latência foram realizados com chamadas **reais** à API. Os testes de falha foram realizados simulando entrada vazia, ausência de chave no `.env` e indisponibilidade de rede.
+## Configuração de Acesso
+
+1. Crie uma chave de API gratuita no [Google AI Studio](https://aistudio.google.com/).
+2. Copie o arquivo de exemplo para criar o seu `.env`:
+   ```bash
+   cp .env.example .env
+```
+3. Preencha o arquivo `.env` com a sua chave real (as variáveis de modelo e *timeout* são opcionais):
+
+```env
+GEMINI_API_KEY=sua_chave_de_api_aqui
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_TIMEOUT=30
+```
+
+> **Segurança:** Nunca versione o arquivo `.env`. Ele já está listado no `.gitignore`.
+
+---
 
 ## Execução
-Com o ambiente virtual ativado, execute:
+
+Com o ambiente virtual ativado (`source venv/bin/activate`), execute:
+
 ```bash
-python gerador.py
+python3 gerador.py
 ```
+
+### Exemplo de Entrada e Saída
+
+**Entrada:**
+> A memória RAM é volátil e armazena dados temporários enquanto o computador está ligado. Já o SSD é uma memória não volátil usada para armazenamento permanente.
+
+**Saída esperada:**
+
+```text
+--- FLASHCARDS PRONTOS ---
+Pergunta: Qual é a principal característica da memória RAM em relação à volatilidade?
+Resposta: Ela é volátil, ou seja, armazena dados temporariamente apenas enquanto o computador está ligado.
+
+Pergunta: Para que serve o SSD no computador?
+Resposta: É uma memória não volátil utilizada para armazenamento permanente de dados.
+
+Pergunta: Qual a diferença central entre RAM e SSD?
+Resposta: A RAM perde os dados ao desligar (temporária), enquanto o SSD mantém os dados salvos (permanente).
+------------------------------
+```
+
+---
+
+## Testes Reais vs. Testes Simulados
+
+| Tipo de Teste | Como executar | Cenários validados |
+| :--- | :--- | :--- |
+| **Testes Reais** | `python3 gerador.py` | Fluxo normal com a API do Gemini, entrada vazia, credencial ausente, configuração inválida, credencial inválida e falha de comunicação (sem internet). |
+| **Testes Simulados** | `python3 testes_simulados.py` | Cenários controlados com `unittest.mock`: *timeout*, indisponibilidade temporária (`503`), resposta vazia e resposta fora do padrão `Pergunta:`/`Resposta:`. |
+
 
 ## Exemplos de Entrada e Saída
 
 **Entrada:**
 > A memória RAM é uma memória volátil usada para armazenar dados temporários de programas em execução. Quando o computador é desligado, seu conteúdo é perdido.
 
-**Saída:**
+**Saída esperada:**
 ```text
+--- FLASHCARDS PRONTOS ---
 Pergunta: O que significa dizer que a memória RAM é volátil?
 Resposta: Significa que ela perde todos os dados armazenados quando o computador é desligado.
 
 Pergunta: Qual é a principal função da memória RAM?
 Resposta: Armazenar temporariamente os dados dos programas que estão em execução.
+
+Pergunta: Qual a diferença central entre RAM e SSD?
+Resposta: A RAM perde os dados ao desligar (temporária), enquanto o SSD mantém os dados salvos (permanente).
+
+------------------------------
 ```
 
 ## Execução dos Testes
@@ -84,4 +132,4 @@ Para reproduzir os cenários de teste manualmente:
 - **Dependência de conexão:** O sistema não funciona offline.
 
 ## Vídeo de Entrega
-[Assista ao vídeo de demonstração aqui](link_a_ser_anexado_futuramente)
+[link a ser anexado](link_a_ser_anexado_futuramente)
