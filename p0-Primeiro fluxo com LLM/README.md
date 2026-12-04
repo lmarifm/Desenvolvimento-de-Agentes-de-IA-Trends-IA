@@ -119,4 +119,4 @@ A aplicação registra eventos básicos da execução (inicialização, parâmet
 - **Dependência de conexão:** O sistema não funciona offline.
 
 ## Vídeo de Entrega
-[link a ser anexado](link_a_ser_anexado_futuramente)
+[Clique aqui para assistir](https://youtu.be/ImMHYcIvmNg)
