@@ -10,8 +10,9 @@
 | **Validação de entrada com `.strip()`** | Enviar qualquer texto diretamente para a API | Evita o consumo desnecessário de tokens e requisições inúteis quando o usuário envia um texto vazio ou contendo apenas espaços. |
 | **Tratamento diferenciado de erros + `HttpOptions(timeout)`** | Um único `except Exception` genérico | Traduz falhas de autenticação (`400/401/403`), indisponibilidade (`503`), rede e *timeout* em mensagens claras, sem expor *traceback* técnico. |
 | **Loop contínuo com `while True` e comando `'sair'`** | Encerrar o script após cada geração | Melhora a usabilidade no terminal, deixando o gerador pronto para receber novos textos em sequência sem precisar reiniciar o script. |
-| **Inclusão de `testes_simulados.py` com `unittest.mock`** | Testar apenas cenários manuais na API real | Permite validar de forma determinística cenários difíceis de forçar manualmente (*timeout*, erro `503`, resposta vazia e formato inesperado). |
-
+| **Suíte automatizada `test_gerador.py` com `unittest.TestCase`** | Manter script manual (`testes_simulados.py`) | Padroniza a execução de 8 testes automatizados da lógica local (`python3 -m unittest -v`) sem chamadas reais à API. |
+| **Parâmetros de geração no `.env` (`GEMINI_TEMPERATURE` e `GEMINI_MAX_TOKENS`)** | Alterar valores diretamente no código-fonte | Permite ajustar criatividade e limite de tokens sem modificar o núcleo da aplicação. |
+| **Logs estruturados com `logging` em `execucao.log`** | Usar `print()` ou salvar respostas completas | Facilita o diagnóstico registrando apenas metadados (modelo, parâmetros, tamanho da entrada, duração e código de erro), sem expor chaves, tokens ou texto do usuário. |
 ---
 
 ## 2. Testes e Resultados (Reais vs. Simulados)
@@ -29,6 +30,8 @@
 | **Timeout** | Simulado | `TimeoutError` via `MagicMock` | Mensagem amigável de tempo excedido | ✅ Passou |
 | **Indisponibilidade (`503`)** | Simulado | `APIError(503)` via `MagicMock` | Mensagem amigável de serviço indisponível | ✅ Passou |
 | **Resposta vazia / fora do padrão** | Simulado | Strings inválidas em `tratar_resposta()` | Lançar `ValueError` com aviso claro | ✅ Passou |
+| **Preparação do prompt** | Automatizado | Texto de exemplo em `preparar_solicitacao()` | Incluir o texto e as regras obrigatórias no prompt | ✅ Passou |
+| **Configuração padrão e inválida** | Automatizado | Variáveis simuladas com `patch.dict` | Carregar padrões corretos e encerrar com `GEMINI_TEMPERATURE=5.0` | ✅ Passou |
 
 ---
 
@@ -51,13 +54,18 @@
 
 - **Ferramenta utilizada:** Gemini.
 - **Tarefa delegada:** Apoio na depuração de biblioteca descontinuada, estruturação do tratamento de exceções e organização da documentação (`README.md` e relatório).
-- **Resultado aproveitado:** Migração para `google-genai`, arquitetura modular, validações de entrada/configuração/resposta e estrutura dos arquivos Markdown.
+- **Resultado aproveitado:** Migração para `google-genai`, validações de entrada/configuração/resposta e estrutura dos arquivos Markdown.
 - **Correções ou alterações realizadas:** Adaptação dos comandos e caminhos de diretórios para o ambiente local (Linux/VS Code) e ajuste da estrutura de README raiz vs. pasta do P0.
-- **Forma de verificação:** Execução manual no terminal testando cenários reais de sucesso e falha, execução de `testes_simulados.py` e conferência do `git status` antes do envio.
+- **Forma de verificação:** Execução manual no terminal testando cenários reais de sucesso e falha, execução de python3 -m unittest -v.
 
 ---
 
-## 5. Reflexão Final
+## 5. Validação em Ambiente Limpo
+
+- **Procedimento:** Criação de um novo ambiente virtual zerado (`venv_limpo`), instalação das dependências exclusivamente via `pip install -r requirements.txt` seguindo o `README.md`, execução da suíte `python3 -m unittest -v` (8/8 aprovados) e teste real com `python3 gerador.py`.
+- **Resultado:** Todos os passos funcionaram sem erros ou ajustes extras, confirmando a portabilidade do projeto.
+
+## 6. Reflexão Final
 
 - **Principal aprendizado:** Como integrar um LLM de forma segura e modular em Python, separando responsabilidades, isolando credenciais e tratando falhas externas de forma amigável.
 - **Competência mais desenvolvida:** Depuração de ambiente Linux/Python (uso de `venv`, caminhos de diretório, leitura de mensagens de erro) e fluxo profissional com Git (branches, PRs e tags).

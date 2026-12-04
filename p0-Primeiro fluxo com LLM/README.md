@@ -14,20 +14,27 @@ A aplicação em Python recebe um texto de aula via terminal, valida se a entrad
 
 ### Evolução por Nível
 - [x] **Básico:** Fluxo via terminal, validação de entrada, tratamento de exceções (`try/except`), `.env` e `requirements.txt`.
-- [ ] **Intermediário:** *A implementar*
-- [ ] **Avançado:** *A implementar*
+- [x] **Intermediário:** Modularização em 6 funções + `main()`, validação de resposta, tratamento diferenciado de erros com *timeout* e testes simulados.
+- [x] **Avançado:** Parâmetros de geração configuráveis via `.env`, logs seguros (`execucao.log`), suíte automatizada com `unittest` e validação em ambiente limpo.
 
 ## Limites do Projeto
 - Processa apenas texto colado diretamente no terminal (ainda não lê arquivos `.pdf` ou `.pptx`).
 - Gera no máximo 3 flashcards por execução.
 - Não possui persistência em banco de dados ou exportação direta para o Anki nesta versão.
 
+## Ambiente e Dependências
+
+* **Python:** `3.12.3`
+* **Bibliotecas principais:**
+  * `google-genai` (`3.3.0`) — SDK oficial para comunicação com a API do Gemini.
+  * `python-dotenv` (`1.2.4`) — Carregamento seguro de variáveis de ambiente via `.env`.
+
 ## Instalação
 
 1. Clone o repositório e acesse a pasta do projeto:
    ```bash
-   git clone <https://github.com/lmarifm/Desenvolvimento-de-Agentes-de-IA-Trends-IA.git>
-   cd "p0-Primeiro fluxo com LLM"
+   git clone [https://github.com/lmarifm/Desenvolvimento-de-Agentes-de-IA-Trends-IA.git]
+   cd Desenvolvimento-de-Agentes-de-IA-Trends-IA/"p0-Primeiro fluxo com LLM"
    ```
 
 2. Crie e ative o ambiente virtual:
@@ -51,12 +58,14 @@ A aplicação em Python recebe um texto de aula via terminal, valida se a entrad
    ```bash
    cp .env.example .env
 ```
-3. Preencha o arquivo `.env` com a sua chave real (as variáveis de modelo e *timeout* são opcionais):
+3. Preencha o arquivo `.env` com a sua chave real:
 
 ```env
 GEMINI_API_KEY=sua_chave_de_api_aqui
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_TIMEOUT=30
+GEMINI_TEMPERATURE=0.7
+GEMINI_MAX_TOKENS=500
 ```
 
 > **Segurança:** Nunca versione o arquivo `.env`. Ele já está listado no `.gitignore`.
@@ -93,43 +102,21 @@ Resposta: A RAM perde os dados ao desligar (temporária), enquanto o SSD mantém
 
 ---
 
-## Testes Reais vs. Testes Simulados
+## Registros de Execução (Logs)
+
+A aplicação registra eventos básicos da execução (inicialização, parâmetros ativos, tamanho da entrada em caracteres, tempo de resposta e tipo de falha) no arquivo local `execucao.log`, ignorado pelo `.gitignore`. Nenhuma chave, token, credencial ou conteúdo do slide do usuário é gravado.
+
+---
+
+## Testes
 
 | Tipo de Teste | Como executar | Cenários validados |
 | :--- | :--- | :--- |
-| **Testes Reais** | `python3 gerador.py` | Fluxo normal com a API do Gemini, entrada vazia, credencial ausente, configuração inválida, credencial inválida e falha de comunicação (sem internet). |
-| **Testes Simulados** | `python3 testes_simulados.py` | Cenários controlados com `unittest.mock`: *timeout*, indisponibilidade temporária (`503`), resposta vazia e resposta fora do padrão `Pergunta:`/`Resposta:`. |
-
-
-## Exemplos de Entrada e Saída
-
-**Entrada:**
-> A memória RAM é uma memória volátil usada para armazenar dados temporários de programas em execução. Quando o computador é desligado, seu conteúdo é perdido.
-
-**Saída esperada:**
-```text
---- FLASHCARDS PRONTOS ---
-Pergunta: O que significa dizer que a memória RAM é volátil?
-Resposta: Significa que ela perde todos os dados armazenados quando o computador é desligado.
-
-Pergunta: Qual é a principal função da memória RAM?
-Resposta: Armazenar temporariamente os dados dos programas que estão em execução.
-
-Pergunta: Qual a diferença central entre RAM e SSD?
-Resposta: A RAM perde os dados ao desligar (temporária), enquanto o SSD mantém os dados salvos (permanente).
-
-------------------------------
-```
-
-## Execução dos Testes
-Para reproduzir os cenários de teste manualmente:
-1. **Sucesso:** Execute `python gerador.py` e insira um parágrafo de texto válido.
-2. **Falha (entrada vazia):** Execute o script e pressione `Enter` sem digitar texto.
-3. **Falha (chave/rede):** Remova temporariamente a chave do `.env` ou desconecte a internet e execute o script.
+| **Testes Automatizados (Sem API)** | `python3 -m unittest -v` | Suíte `test_gerador.py` (8 testes): carregamento de configuração, validação de parâmetros inválidos, montagem do prompt, tratamento de resposta válida/vazia/fora do padrão e erros simulados (*timeout* e `503`). |
+| **Testes Reais** | `python3 gerador.py` | Fluxo completo com a API do Gemini, entrada vazia, credencial ausente/inválida, configuração inválida e falha de conexão (sem internet). |
 
 ## Limitações Conhecidas
-- **Latência elevada:** Em alguns testes locais, a resposta da API ultrapassou 30 segundos, sem exibição progressiva (*streaming*) no terminal.
 - **Dependência de conexão:** O sistema não funciona offline.
 
 ## Vídeo de Entrega
-[link a ser anexado](link_a_ser_anexado_futuramente)
+[Clique aqui para assistir](https://youtu.be/ImMHYcIvmNg)
